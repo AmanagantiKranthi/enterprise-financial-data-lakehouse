@@ -29,4 +29,4 @@ python -m unittest discover -s tests -v
 
 ## Scope
 
-These are local Python generator tests. They do **not** execute AWS Glue jobs, Athena queries, or Power BI refreshes. AWS service validation evidence is documented separately in the root README and project interview guide.
+These are local Python generator tests. They do **not** execute AWS Glue jobs, Athena queries, or Power BI refreshes. AWS service validation evidence is documented separately in the root README.
