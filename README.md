@@ -277,10 +277,6 @@ The utility generates two local CSV reports:
 
 Reusable Athena validation and reporting queries are maintained in the [SQL folder](sql/README.md). The pack includes cross-level AUM reconciliation, source-position coverage validation, AMC / scheme AUM reporting, and exception breakdown queries.
 
-## Interview preparation
-
-A project-specific walkthrough, business rules, validated metrics, common technical interview questions, and implementation limitations are documented in the [AWS Data Engineer Project Interview Guide](docs/PROJECT_INTERVIEW_GUIDE.md).
-
 ## Automated tests
 
 A Python standard-library `unittest` suite covers synthetic transaction, folio, and NAV generator invariants. See [tests/README.md](tests/README.md) for the run command and coverage.
@@ -334,7 +330,6 @@ enterprise-financial-data-lakehouse/
 │   ├── silver/               # Local Silver outputs (not committed)
 │   ├── gold/                 # Local Gold outputs (not committed)
 │   └── quarantine/           # Local quality outputs (not committed)
-├── docs/                     # Implementation notes and evidence
 ├── scripts/
 │   ├── project_config.py       # Shared synthetic snapshot date boundaries
 │   ├── generate_investor_data.py
