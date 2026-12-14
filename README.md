@@ -2,7 +2,7 @@
 
 **AWS Data Engineering portfolio project | Synthetic Indian mutual fund / AMC analytics**
 
-> **Implementation status:** The current AWS implementation is a **batch-oriented lakehouse MVP**. The project name and roadmap refer to a future real-time architecture, but DMS CDC, streaming ingestion, and event-driven orchestration have not yet been implemented.
+> **Implementation status:** The current AWS implementation is a **batch-oriented lakehouse MVP**. The roadmap refers to a future real-time architecture, but DMS CDC, streaming ingestion, and event-driven orchestration have not yet been implemented.
 >
 > **Architecture classification: Hybrid.** Synthetic data generation and separate Spark examples run in the local development environment (Windows / Docker). The implemented production-style data path for this portfolio project runs in AWS using S3, Glue, the Glue Data Catalog, and Athena. Power BI Desktop is used locally with CSV exports from Athena. The local Spark examples are not the execution engine for the AWS Glue pipeline.
 
@@ -323,7 +323,7 @@ The current report uses CSV exports generated from Athena query results. It is n
 ## 10. Repository structure
 
 ```text
-enterprise-realtime-financial-lakehouse/
+enterprise-financial-data-lakehouse/
 ├── .gitignore
 ├── README.md
 ├── architecture/             # Architecture diagrams and design material
