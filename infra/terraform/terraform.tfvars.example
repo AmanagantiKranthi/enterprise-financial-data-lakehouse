@@ -1,0 +1,14 @@
+# Copy to terraform.tfvars and adjust. Nothing here is secret; do not commit real account details.
+aws_region  = "ap-south-1"
+environment = "dev"
+
+# Exact row counts of the synthetic snapshot (optional data checks)
+expected_counts = {
+  financial_transactions = 10000
+  investor_onboarding    = 10000
+  folio_management       = 12000
+  nav_history            = 5220
+}
+
+# alarm_email     = "you@example.com"
+# enable_schedule = true

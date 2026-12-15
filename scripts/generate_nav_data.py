@@ -1,8 +1,8 @@
 
 import csv
 import random
-from datetime import date, datetime, timedelta
-from decimal import Decimal, ROUND_HALF_UP
+from datetime import datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 try:
@@ -41,7 +41,6 @@ def load_scheme_master():
 
     with open(
         FOLIO_FILE,
-        mode="r",
         encoding="utf-8-sig",
         newline=""
     ) as file:

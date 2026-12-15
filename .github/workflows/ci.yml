@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The Spark and Iceberg versions of AWS Glue 5.1
+  ICEBERG_SPARK_PACKAGE: org.apache.iceberg:iceberg-spark-runtime-3.5_2.12:1.10.0
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install ruff==0.17.7
+      - run: ruff check .
+      - run: ruff format --check .
+
+  test:
+    name: Tests (PySpark 3.5.8, Iceberg 1.10, Java 17)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - uses: actions/cache@v4
+        with:
+          path: ~/.ivy2
+          key: ivy-${{ env.ICEBERG_SPARK_PACKAGE }}
+      - run: pip install -e ".[dev]"
+      - name: Generate the synthetic dataset and a CDC batch
+        run: |
+          python scripts/generate_investor_data.py
+          python scripts/generate_folio_data.py
+          python scripts/generate_data.py
+          python scripts/generate_nav_data.py
+          python scripts/generate_cdc_changes.py
+      - name: Generator and KYC tests (unittest)
+        run: python -m unittest discover -s tests -v
+      - name: Spark, data-quality, CDC and Iceberg tests
+        run: python -m pytest --cov --cov-report=term-missing --cov-fail-under=90
+
+  terraform:
+    name: Terraform (fmt, validate, tflint, checkov)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive -diff
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+      - uses: terraform-linters/setup-tflint@v4
+      - run: tflint --init && tflint --format compact
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install checkov==3.1.47
+      - run: checkov -d . --framework terraform --quiet --compact --skip-download

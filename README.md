@@ -1,8 +1,13 @@
-﻿# Enterprise Financial Data Lakehouse
+# Enterprise Financial Data Lakehouse
+
+[![CI](https://github.com/AmanagantiKranthi/enterprise-financial-data-lakehouse/actions/workflows/ci.yml/badge.svg)](https://github.com/AmanagantiKranthi/enterprise-financial-data-lakehouse/actions/workflows/ci.yml)
+![AWS Glue 5.1](https://img.shields.io/badge/AWS%20Glue-5.1%20%7C%20Spark%203.5.6-FF9900?style=flat-square)
+![Apache Iceberg](https://img.shields.io/badge/Apache%20Iceberg-1.10-2B6CB0?style=flat-square)
+![Terraform](https://img.shields.io/badge/Terraform-validated-7B42BC?style=flat-square)
 
 **AWS Data Engineering portfolio project | Synthetic Indian mutual fund / AMC analytics**
 
-> **Implementation status:** The current AWS implementation is a **batch-oriented lakehouse MVP**. The roadmap refers to a future real-time architecture, but DMS CDC, streaming ingestion, and event-driven orchestration have not yet been implemented.
+> **Implementation status:** The recorded AWS run is a **batch-oriented lakehouse MVP** on manually created resources. Since then the repository has added parameterised, tested Glue jobs, an **Apache Iceberg CDC merge**, **Terraform** for the whole stack (with Step Functions orchestration) and **CI**. These are tested locally and in GitHub Actions but **have not yet been deployed to AWS**. See [section 13](#13-current-implementation-status-and-roadmap). DMS itself and streaming ingestion are not implemented.
 >
 > **Architecture classification: Hybrid.** Synthetic data generation and separate Spark examples run in the local development environment (Windows / Docker). The implemented production-style data path for this portfolio project runs in AWS using S3, Glue, the Glue Data Catalog, and Athena. Power BI Desktop is used locally with CSV exports from Athena. The local Spark examples are not the execution engine for the AWS Glue pipeline.
 
@@ -88,6 +93,10 @@ flowchart TD
 | Power BI Desktop | Portfolio and reconciliation reporting |
 | Docker | Local Spark development / execution environment |
 | Git / GitHub | Source control and project documentation |
+| Apache Iceberg | CDC-maintained Silver transactions table (in the repository; not yet deployed) |
+| Terraform | Infrastructure as code for the AWS stack (validated in CI; not yet applied) |
+| AWS Step Functions, EventBridge Scheduler, SNS, CloudWatch | Pipeline orchestration, an optional schedule and failure alerting (defined in Terraform) |
+| GitHub Actions, pytest, ruff, tflint, checkov | Continuous integration |
 
 **AWS Region used during implementation:** `ap-south-1` (Asia Pacific – Mumbai). Replace account-specific resource names and bucket names when reproducing the project.
 
@@ -140,7 +149,7 @@ The synthetic data snapshot is configured in `scripts/project_config.py` with a 
 
 ### Source-controlled AWS Glue ETL scripts
 
-The four AWS Glue Bronze-to-Silver job scripts are preserved in [`src/glue/`](src/glue/):
+The Glue jobs are thin entrypoints in [`src/glue/`](src/glue/). Their rules live in the [`financial_lakehouse`](src/financial_lakehouse/) package, so the same code runs in AWS Glue, in local Spark and in the tests. The four Bronze-to-Silver jobs:
 
 | Glue job / domain | Repository source | Main responsibilities |
 |---|---|---|
@@ -149,11 +158,27 @@ The four AWS Glue Bronze-to-Silver job scripts are preserved in [`src/glue/`](sr
 | Folio management | [`folio_management_bronze_to_silver.py`](src/glue/folio_management_bronze_to_silver.py) | Reads the folio table from the Glue Data Catalog, checks the expected schema, trims fields, removes duplicate folio IDs, validates required fields and business enumerations, and writes Snappy-compressed Silver Parquet. |
 | NAV history | [`nav_history_bronze_to_silver.py`](src/glue/nav_history_bronze_to_silver.py) | Reads the NAV Bronze CSV, trims identifiers, casts date/value/timestamp fields, deduplicates AMC–scheme–date records, validates positive INR NAVs and non-future dates, checks the expected 5,220-row run, and writes Silver Parquet. |
 
-These are the source files for the AWS Glue jobs used in the current batch implementation. They are distinct from the local Spark examples in `src/transformations/`. The scripts retain the job-specific S3 paths, Catalog table names, and validation assumptions from the implemented AWS jobs; review and parameterize these values before reusing them in a different account or dataset.
+These jobs are distinct from the local Spark examples in `src/transformations/`.
+
+**Parameterised refactor (after the recorded run).** The original scripts had a hard-coded bucket, paths, Catalog tables and row counts (10,000 and 5,220). All of these are now job parameters:
+
+| Job type | Parameters |
+|---|---|
+| Bronze to Silver | `--target_path`, and `--source_path` (CSV) or `--source_database` + `--source_table` (Catalog); optional `--expected_count` |
+| Data quality | `--report_path`, and `--silver_path` (Parquet) or `--source_database` + `--source_table` |
+| CDC merge | `--table`, `--mode initial_load` or `apply_changes`, `--silver_path`, `--changes_path`, `--quarantine_path`, `--max_rejected` |
+
+To check that the refactor kept behaviour, the original eight scripts (with awsglue stubbed and paths redirected locally) and the refactored jobs were run on the same inputs. That covered the full synthetic snapshot, copies seeded with invalid records, and Silver data violating every data-quality rule. Silver rows, Silver schemas and data-quality results matched. The intended differences are:
+
+- transaction IDs are trimmed *before* deduplication; the original could keep `' TXN1'` and `'TXN1'` as two rows with the same ID;
+- the folio `DATASET_NOT_EMPTY` rule reports the record count, like the other domains, instead of 0/1;
+- all domains write the same report columns, and an empty dataset produces a report with a failed rule instead of stopping first.
+
+The recorded results in this README came from the original scripts. The refactored jobs have not yet been run in AWS.
 
 ### Source-controlled AWS Glue Data Quality scripts
 
-The four AWS Glue validation-job scripts are also committed under [`src/glue/`](src/glue/):
+The four data-quality jobs are also in [`src/glue/`](src/glue/), with their rules in [`quality.py`](src/financial_lakehouse/quality.py):
 
 | Data domain | Repository source | Validation coverage |
 |---|---|---|
@@ -169,6 +194,20 @@ Each of these four scripts defines 13 checks and writes a quality report to its 
 The transaction, investor onboarding, folio, and NAV Glue data-quality jobs each completed successfully in the recorded project run, with all 13 configured checks passing for each dataset. These checks cover matters such as non-empty datasets, duplicates, null / empty required values, invalid amounts or NAVs, invalid enumerations or currency, and future dates.
 
 The data-quality jobs validate datasets and write reports; they should not be interpreted as automatically correcting or quarantining every invalid source record.
+
+### Iceberg CDC merge (tested locally and in CI; not yet run in AWS)
+
+The [`financial_transactions_cdc_merge`](src/glue/financial_transactions_cdc_merge.py) job keeps an Apache Iceberg (format v2) copy of Silver transactions current from change files in the **AWS DMS S3-target CSV layout**. Each row carries `Op` (I/U/D), and `change_seq` holds the DMS `AR_H_CHANGE_SEQ` header. The logic is in [`cdc.py`](src/financial_lakehouse/cdc.py):
+
+1. Change values are typed with the same rules as Silver.
+2. Invalid rows (unknown operation, missing sequence or key, incomplete insert or update) go to a quarantine prefix. Above `--max_rejected`, the job stops **before** changing the table.
+3. Only the latest change per transaction in a batch is kept. Ordering comes from `change_seq`, because DMS does not keep transaction order in S3.
+4. One `MERGE INTO` applies the batch. Changes older than a row's stored `change_seq` are ignored, so replaying a batch, or applying batches out of order, cannot roll data back.
+5. Deletes are soft (`is_deleted`). A delete for an unknown key leaves a tombstone, so an older insert arriving later cannot revive the row. Athena reads current rows through the view in [`06_current_transactions_from_cdc.sql`](sql/athena/06_current_transactions_from_cdc.sql).
+
+[`scripts/generate_cdc_changes.py`](scripts/generate_cdc_changes.py) writes a reproducible sample batch: settlements of pending transactions, reversals, new transactions, repeated changes within the batch, and three invalid rows. CI applies it to the full snapshot with PySpark 3.5.8 and Iceberg 1.10 (Glue 5.1 runs Spark 3.5.6 and Iceberg 1.10). The expected result is 83 keys changed and 10,007 active plus 18 deleted rows. Tests also cover replay, late batches, delete-before-insert and quarantine.
+
+DMS itself, and the source database it would read from, are not part of this repository.
 
 ## 7. Portfolio valuation and reconciliation methodology
 
@@ -279,15 +318,25 @@ Reusable Athena validation and reporting queries are maintained in the [SQL fold
 
 ## Automated tests
 
-A Python standard-library `unittest` suite covers synthetic transaction, folio, and NAV generator invariants. See [tests/README.md](tests/README.md) for the run command and coverage.
+Two suites run in [GitHub Actions](.github/workflows/ci.yml) on every push and pull request:
 
-Run from the repository root:
+- the original `unittest` suite for the generators and the KYC utility (see [tests/README.md](tests/README.md));
+- a `pytest` suite that runs the Glue job logic in local Spark (PySpark 3.5.8 on Java 17; Glue 5.1 runs Spark 3.5.6, and 3.5.8 is a later patch release with a security fix):
+  - cleaning and all 52 data-quality rules, with small inputs;
+  - every job end to end on the full synthetic snapshot, which reproduces the recorded counts;
+  - the Iceberg CDC merge (Iceberg 1.10).
+
+CI also lints the Python with ruff, and checks the Terraform with `fmt`, `validate`, `tflint` and `checkov`.
+
+Run locally from the repository root (Python 3.11 and Java 17 or later):
 
 ```powershell
+pip install -e ".[dev]"
 python -m unittest discover -s tests -v
+python -m pytest
 ```
 
-These tests exercise local Python generator code; they do not execute AWS Glue jobs or Athena queries.
+Iceberg tests are skipped locally unless `ICEBERG_SPARK_PACKAGE` names the Iceberg runtime (CI sets `org.apache.iceberg:iceberg-spark-runtime-3.5_2.12:1.10.0`). The tests do not call AWS services.
 
 ## 9. Power BI dashboard
 
@@ -320,52 +369,46 @@ The current report uses CSV exports generated from Athena query results. It is n
 
 ```text
 enterprise-financial-data-lakehouse/
-├── .gitignore
+├── .github/
+│   ├── workflows/ci.yml       # Lint, tests (Spark, Iceberg), Terraform checks
+│   └── dependabot.yml
 ├── README.md
-├── architecture/             # Architecture diagrams and design material
-├── config/                   # Project configuration examples
-├── data/
-│   ├── source/               # Local synthetic source data (not committed)
-│   ├── bronze/               # Local Bronze samples / staging (not committed)
-│   ├── silver/               # Local Silver outputs (not committed)
-│   ├── gold/                 # Local Gold outputs (not committed)
-│   └── quarantine/           # Local quality outputs (not committed)
+├── pyproject.toml             # financial_lakehouse package, dev tools, pytest and ruff settings
+├── architecture/              # Architecture diagrams and design material
+├── data/                      # Local synthetic data (not committed)
+│   ├── source/                # Generated CSVs, plus cdc/ change batches
+│   ├── bronze/ silver/ gold/ quarantine/
+├── infra/
+│   └── terraform/             # AWS stack: S3, IAM, Glue, Step Functions, scheduler, alarms, Athena
 ├── scripts/
-│   ├── project_config.py       # Shared synthetic snapshot date boundaries
+│   ├── project_config.py      # Shared synthetic snapshot date boundaries
 │   ├── generate_investor_data.py
 │   ├── generate_folio_data.py
 │   ├── generate_data.py
 │   ├── generate_nav_data.py
+│   ├── generate_cdc_changes.py  # DMS-format CDC sample batch
+│   ├── validate_kyc_compliance.py
 │   ├── validate_silver_quality.py
 │   ├── verify_silver.py
 │   └── verify_gold.py
 ├── sql/
 │   ├── README.md
-│   └── athena/                # AUM, coverage, and exception validation SQL
+│   └── athena/                # AUM, coverage and exception SQL; view over the CDC table
 ├── src/
-│   ├── glue/                  # Source for four ETL and four Data Quality Glue jobs
-│   │   ├── financial_transactions_bronze_to_silver.py
-│   │   ├── investor_onboarding_bronze_to_silver.py
-│   │   ├── folio_management_bronze_to_silver.py
-│   │   ├── nav_history_bronze_to_silver.py
-│   │   ├── financial_transactions_data_quality.py
-│   │   ├── investor_onboarding_data_quality.py
-│   │   ├── folio_management_data_quality.py
-│   │   └── nav_history_data_quality.py
+│   ├── financial_lakehouse/   # Cleaning rules, data-quality rules, CDC merge, job runners
+│   ├── glue/                  # Nine Glue job entrypoints (4 ETL, 4 data quality, 1 CDC merge)
 │   └── transformations/       # Separate local Spark examples
-│       ├── silver_transform.py
-│       └── gold_transform.py
 ├── tests/
-│   ├── README.md
-│   └── test_generators.py     # Local Python generator unit tests
+│   ├── test_generators.py, test_kyc_compliance.py   # unittest suite
+│   └── test_silver.py, test_quality.py, test_jobs.py, test_cdc.py   # pytest + Spark
 └── Enterprise_Financial_Portfolio_Analytics_Dashboard_Final_Professional.pbix
 ```
 
-The `config/` folder may remain empty until reusable, non-secret configuration examples are added. All eight AWS Glue job source files (four Bronze-to-Silver ETL jobs and four Data Quality validation jobs) are committed under `src/glue/`; the local Spark examples remain under `src/transformations/`. Generated data files and the Python virtual environment are excluded by `.gitignore`.
+Generated data files, Terraform state and the Python virtual environment are excluded by `.gitignore`.
 
 ## 11. Running the local development utilities
 
-The repository includes Python data-generation utilities, separate local Spark transformation examples, and source code for the eight AWS Glue jobs (four Bronze-to-Silver ETL jobs and four Data Quality validation jobs). Use a Python 3.12 virtual environment for the local scripts. The AWS Glue jobs were manually configured and executed in the AWS account used for this project. The repository contains their source code, but does not yet automate AWS infrastructure provisioning, Glue job deployment, or end-to-end execution through CI/CD.
+The repository includes Python data-generation utilities, separate local Spark transformation examples, and source code for the eight AWS Glue jobs (four Bronze-to-Silver ETL jobs and four Data Quality validation jobs). Use a Python 3.11 or 3.12 virtual environment for the local scripts (the Glue jobs target Python 3.11, as in Glue 5.1). The recorded AWS run used manually configured Glue jobs. [`infra/terraform`](infra/terraform/README.md) now provisions the stack and deploys the jobs, but it has not yet been applied.
 
 From PowerShell, run commands from the repository root.
 
@@ -393,18 +436,26 @@ The investor generator uses a fixed random seed and reserved `.test` email addre
 Local Spark transformations can be run in the configured Docker Spark environment. Example commands used during local development:
 
 ```powershell
-docker run --rm -v "D:\enterprise-realtime-financial-lakehouse:/workspace" --entrypoint /opt/spark/bin/spark-submit apache/spark:4.1.1-python3 /workspace/src/transformations/silver_transform.py
+docker run --rm -v "${PWD}:/workspace" --entrypoint /opt/spark/bin/spark-submit apache/spark:4.1.1-python3 /workspace/src/transformations/silver_transform.py
 ```
 
 ```powershell
-docker run --rm -v "D:\enterprise-realtime-financial-lakehouse:/workspace" --entrypoint /opt/spark/bin/spark-submit apache/spark:4.1.1-python3 /workspace/src/transformations/gold_transform.py
+docker run --rm -v "${PWD}:/workspace" --entrypoint /opt/spark/bin/spark-submit apache/spark:4.1.1-python3 /workspace/src/transformations/gold_transform.py
+```
+
+The Glue jobs themselves also run locally, because they fall back to local Spark when the awsglue library is absent:
+
+```powershell
+pip install -e ".[dev]"
+python src/glue/nav_history_bronze_to_silver.py --JOB_NAME local --source_path data/source/nav_history.csv --target_path data/silver/nav_history
+python src/glue/nav_history_data_quality.py --JOB_NAME local --silver_path data/silver/nav_history --report_path data/quarantine/data_quality_reports/nav_history
 ```
 
 These local Spark commands demonstrate the local development path; they are distinct from the AWS Glue jobs used for the current AWS batch implementation.
 
 ## 12. AWS reproduction notes
 
-The current AWS resources were manually created and configured in the AWS account used for the project, and the documented Glue jobs and Athena workflows were executed there. Reproducing the environment requires an AWS account, an S3 bucket, suitable IAM roles and policies, Glue jobs / crawlers, a Glue Data Catalog database, and Athena query configuration. Infrastructure provisioning and job deployment are not yet automated by this repository.
+The recorded run used AWS resources created by hand. To reproduce the environment, use the Terraform in [`infra/terraform`](infra/terraform/README.md). It creates the bucket, IAM roles, Glue database and jobs, Step Functions pipeline, a disabled schedule, alarms and an Athena workgroup, and it explains how to upload data and run the pipeline. CI validates the configuration, but it has not yet been applied to an AWS account.
 
 Do not commit AWS access keys, secret keys, session tokens, account-specific credentials, `.env` files, or sensitive customer data. Use IAM roles and locally configured AWS credentials where appropriate. Replace the implementation bucket name and any account-specific resource identifiers with your own values.
 
@@ -412,11 +463,11 @@ AWS Glue jobs and Athena queries can incur charges. Run only the jobs needed for
 
 ## 13. Current implementation status and roadmap
 
-### Implemented in the current project run
+### Ran in AWS (recorded project run)
 
 - [x] Synthetic investor, folio, transaction, and NAV data generation (including a reproducible investor onboarding generator)
 - [x] S3 Bronze storage
-- [x] AWS Glue / PySpark Bronze-to-Silver processing (four job source scripts committed under `src/glue/`)
+- [x] AWS Glue / PySpark Bronze-to-Silver processing
 - [x] Silver Parquet outputs and Glue Data Catalog tables
 - [x] Glue data-quality validation jobs and reports
 - [x] Athena Gold analytics and portfolio calculations
@@ -424,29 +475,34 @@ AWS Glue jobs and Athena queries can incur charges. Run only the jobs needed for
 - [x] Investor-, AMC-, scheme-, and dashboard-level summaries
 - [x] Power BI two-page reporting datasets and report development
 
-### Planned enhancements — not yet implemented
+### In the repository, tested locally and in CI, not yet deployed to AWS
 
-- [ ] AWS DMS full load and CDC from PostgreSQL / MySQL / SQL Server
+- [x] Parameterised Glue jobs with shared, unit-tested rules, and a recorded parity check against the original scripts
+- [x] Apache Iceberg table with an incremental CDC merge (DMS-format change files; replay and out-of-order safe)
+- [x] Terraform infrastructure as code (S3, IAM, Glue, Step Functions, EventBridge Scheduler, SNS, CloudWatch alarms, Athena)
+- [x] AWS Step Functions orchestration and a (disabled) EventBridge schedule, defined in Terraform
+- [x] GitHub Actions CI: lint, unit and end-to-end Spark tests, Iceberg tests, Terraform checks; Dependabot updates
+
+### Planned, not yet implemented
+
+- [ ] Apply the Terraform stack and re-run the pipeline in AWS with the refactored jobs
+- [ ] AWS DMS full load and CDC from a source database (the merge already accepts DMS output)
 - [ ] Streaming ingestion with Amazon Kinesis or Apache Kafka
-- [ ] Apache Iceberg tables and incremental / upsert processing
-- [ ] AWS Step Functions orchestration
-- [ ] Amazon EventBridge scheduling and event-driven triggers
+- [ ] Gold layer as code (Athena CTAS or Spark) instead of console-created tables
 - [ ] Amazon Redshift warehouse integration
 - [ ] Lake Formation governance and fine-grained access control
-- [ ] Expanded CloudWatch dashboards, alarms, and operational runbooks
-- [ ] Terraform infrastructure as code
-- [ ] GitHub Actions CI/CD and automated deployment
-- [ ] Automated end-to-end tests and reproducible AWS environment setup
+- [ ] CloudWatch dashboards and operational runbooks (failure alarms are already defined)
+- [ ] Automated deployment (CD) from GitHub Actions
 
 ## 14. Important limitations
 
 - This is a portfolio / learning project, not a production financial system.
 - All datasets and financial values are synthetic.
-- Current AWS processing is batch-oriented; no real-time CDC or streaming pipeline is implemented.
+- The recorded AWS processing is batch-oriented. The CDC merge processes change files in batches; there is no streaming ingestion.
 - NAV dates are generated weekdays and do not represent official market holiday calendars or actual NAV prices.
 - Portfolio valuation uses the simplified assumptions described above and excludes switch transactions and opening balances.
 - The Power BI report imports Athena CSV exports rather than querying Athena live.
-- AWS infrastructure is not yet fully reproducible through Terraform or CI/CD.
+- The Terraform stack, the refactored Glue jobs and the CDC merge are tested locally and in CI but have not yet been deployed to AWS.
 
 ## 15. Project disclaimer
 

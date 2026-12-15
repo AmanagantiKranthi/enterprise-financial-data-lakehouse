@@ -1,0 +1,19 @@
+# Weekly dependency update pull requests. Security updates are enabled separately in the repository settings.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      # PySpark stays on the AWS Glue runtime's 3.5 line (Glue 5.1: Spark 3.5.6; tests use the 3.5.8 patch release)
+      - dependency-name: pyspark
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: terraform
+    directory: /infra/terraform
+    schedule:
+      interval: weekly

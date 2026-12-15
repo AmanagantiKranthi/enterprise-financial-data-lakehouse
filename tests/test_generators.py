@@ -2,14 +2,14 @@ import csv
 import random
 import tempfile
 import unittest
-from pathlib import Path
 from collections import Counter
 from datetime import date, timedelta
 from decimal import Decimal
+from pathlib import Path
 
-from scripts import generate_investor_data as investor_gen
 from scripts import generate_data as transaction_gen
 from scripts import generate_folio_data as folio_gen
+from scripts import generate_investor_data as investor_gen
 from scripts import generate_nav_data as nav_gen
 
 
