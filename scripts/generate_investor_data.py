@@ -9,8 +9,6 @@ import random
 import string
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Optional
-
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -91,7 +89,7 @@ def _alpha_code(number: int, width: int = 5) -> str:
 
 
 def generate_investor_records(
-    rng: Optional[random.Random] = None,
+    rng: random.Random | None = None,
 ) -> list[dict[str, str]]:
     """Generate the configured number of deterministic synthetic investors."""
     rng = rng or random.Random(RANDOM_SEED)

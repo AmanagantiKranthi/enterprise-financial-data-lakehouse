@@ -1,5 +1,5 @@
 from pyspark.sql import SparkSession
-from pyspark.sql.functions import sum, count
+from pyspark.sql.functions import sum
 
 spark = SparkSession.builder \
     .appName("FinancialLakehouse-Gold-Verification") \

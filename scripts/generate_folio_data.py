@@ -2,8 +2,6 @@ import csv
 import random
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Optional
-
 
 # --------------------------------------------------
 # 1. CONFIGURATION
@@ -71,7 +69,7 @@ SCHEME_COMBINATIONS = [
 ]
 
 
-def generate_folio_records(rng: Optional[random.Random] = None) -> list[dict]:
+def generate_folio_records(rng: random.Random | None = None) -> list[dict]:
     """Generate deterministic synthetic folio records without writing files."""
     rng = rng or random.Random(RANDOM_SEED)
 
