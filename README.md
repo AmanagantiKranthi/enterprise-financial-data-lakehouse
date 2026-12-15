@@ -205,7 +205,7 @@ The [`financial_transactions_cdc_merge`](src/glue/financial_transactions_cdc_mer
 4. One `MERGE INTO` applies the batch. Changes older than a row's stored `change_seq` are ignored, so replaying a batch, or applying batches out of order, cannot roll data back.
 5. Deletes are soft (`is_deleted`). A delete for an unknown key leaves a tombstone, so an older insert arriving later cannot revive the row. Athena reads current rows through the view in [`06_current_transactions_from_cdc.sql`](sql/athena/06_current_transactions_from_cdc.sql).
 
-[`scripts/generate_cdc_changes.py`](scripts/generate_cdc_changes.py) writes a reproducible sample batch: settlements of pending transactions, reversals, new transactions, repeated changes within the batch, and three invalid rows. CI applies it to the full snapshot with Spark 3.5.6 and Iceberg 1.10, the versions in Glue 5.1. The expected result is 83 keys changed and 10,007 active plus 18 deleted rows. Tests also cover replay, late batches, delete-before-insert and quarantine.
+[`scripts/generate_cdc_changes.py`](scripts/generate_cdc_changes.py) writes a reproducible sample batch: settlements of pending transactions, reversals, new transactions, repeated changes within the batch, and three invalid rows. CI applies it to the full snapshot with PySpark 3.5.8 and Iceberg 1.10 (Glue 5.1 runs Spark 3.5.6 and Iceberg 1.10). The expected result is 83 keys changed and 10,007 active plus 18 deleted rows. Tests also cover replay, late batches, delete-before-insert and quarantine.
 
 DMS itself, and the source database it would read from, are not part of this repository.
 
@@ -321,7 +321,7 @@ Reusable Athena validation and reporting queries are maintained in the [SQL fold
 Two suites run in [GitHub Actions](.github/workflows/ci.yml) on every push and pull request:
 
 - the original `unittest` suite for the generators and the KYC utility (see [tests/README.md](tests/README.md));
-- a `pytest` suite that runs the Glue job logic in local Spark (PySpark 3.5.6 on Java 17):
+- a `pytest` suite that runs the Glue job logic in local Spark (PySpark 3.5.8 on Java 17; Glue 5.1 runs Spark 3.5.6, and 3.5.8 is a later patch release with a security fix):
   - cleaning and all 52 data-quality rules, with small inputs;
   - every job end to end on the full synthetic snapshot, which reproduces the recorded counts;
   - the Iceberg CDC merge (Iceberg 1.10).

@@ -51,7 +51,7 @@ variable "glue_database_name" {
 }
 
 variable "glue_version" {
-  description = "AWS Glue version. 5.1 runs Spark 3.5.6, Python 3.11 and Iceberg 1.10, the versions the tests use."
+  description = "AWS Glue version. 5.1 runs Spark 3.5.6, Python 3.11 and Iceberg 1.10; the tests use the same 3.5 line (PySpark 3.5.8)."
   type        = string
   default     = "5.1"
 }

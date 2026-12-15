@@ -6,7 +6,7 @@ updates:
     schedule:
       interval: weekly
     ignore:
-      # PySpark stays on the version of the AWS Glue runtime (Glue 5.1: Spark 3.5.6)
+      # PySpark stays on the AWS Glue runtime's 3.5 line (Glue 5.1: Spark 3.5.6; tests use the 3.5.8 patch release)
       - dependency-name: pyspark
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: github-actions

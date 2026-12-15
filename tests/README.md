@@ -3,7 +3,7 @@
 There are two suites, and CI runs both on every push and pull request:
 
 - `test_generators.py` and `test_kyc_compliance.py` use Python's standard-library `unittest` and need no third-party packages;
-- `test_silver.py`, `test_quality.py`, `test_jobs.py` and `test_cdc.py` use `pytest` with local Spark (PySpark 3.5.6, Java 17 or later). They cover the Glue job logic, the 52 data-quality rules, end-to-end runs on the full synthetic snapshot and the Iceberg CDC merge. The Iceberg tests need `ICEBERG_SPARK_PACKAGE`, which CI sets.
+- `test_silver.py`, `test_quality.py`, `test_jobs.py` and `test_cdc.py` use `pytest` with local Spark (PySpark 3.5.8, Java 17 or later). They cover the Glue job logic, the 52 data-quality rules, end-to-end runs on the full synthetic snapshot and the Iceberg CDC merge. The Iceberg tests need `ICEBERG_SPARK_PACKAGE`, which CI sets.
 
 ## Run tests
 
