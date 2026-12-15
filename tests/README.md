@@ -1,14 +1,21 @@
 # Automated Tests
 
-The current test suite uses Python's standard-library `unittest` framework. No third-party test runner is required.
+There are two suites, and CI runs both on every push and pull request:
+
+- `test_generators.py` and `test_kyc_compliance.py` use Python's standard-library `unittest` and need no third-party packages;
+- `test_silver.py`, `test_quality.py`, `test_jobs.py` and `test_cdc.py` use `pytest` with local Spark (PySpark 3.5.6, Java 17 or later). They cover the Glue job logic, the 52 data-quality rules, end-to-end runs on the full synthetic snapshot and the Iceberg CDC merge. The Iceberg tests need `ICEBERG_SPARK_PACKAGE`, which CI sets.
 
 ## Run tests
 
-From the repository root, using the project's Python 3.12 environment:
+From the repository root:
 
 ```powershell
 python -m unittest discover -s tests -v
+pip install -e ".[dev]"
+python -m pytest
 ```
+
+The end-to-end tests use the generated files in `data/source/`; run the generators first, or they are skipped.
 
 ## Current coverage
 
