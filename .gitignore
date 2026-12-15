@@ -52,3 +52,12 @@ README.backup-*.md
 # Downloaded reference webpage
 AWS Projects Explain GIT.html
 AWS Projects Explain GIT_files/
+
+# Python packaging
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
