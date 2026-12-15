@@ -19,6 +19,7 @@ This folder contains Athena SQL used to validate and report on the current batch
 | [03_amc_aum_reporting.sql](athena/03_amc_aum_reporting.sql) | Report AUM by AMC |
 | [04_scheme_aum_reporting.sql](athena/04_scheme_aum_reporting.sql) | Report AUM by AMC and scheme |
 | [05_reconciliation_exception_reporting.sql](athena/05_reconciliation_exception_reporting.sql) | Break down exception positions by AMC and exception type |
+| [06_current_transactions_from_cdc.sql](athena/06_current_transactions_from_cdc.sql) | Create a view of current transactions over the CDC-maintained Iceberg table (soft-deleted rows hidden) |
 
 ## How to run
 
@@ -28,6 +29,8 @@ This folder contains Athena SQL used to validate and report on the current batch
 4. Review the query output against the expected results documented in the root README and architecture documentation.
 
 These are validation and reporting queries for the already-created Gold tables. They are not CTAS build scripts and should not be used to recreate tables.
+
+Script 06 is the exception: it creates a view, and needs the Iceberg table built by the CDC merge job. When the stack is deployed with `infra/terraform`, all six scripts are also saved as named queries in the project's Athena workgroup.
 
 ## Important interpretation notes
 
