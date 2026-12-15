@@ -42,6 +42,11 @@ class DataQualityError(RuntimeError):
     """One or more data-quality rules failed."""
 
 
+def _timestamped(prefix: str, moment: datetime) -> str:
+    """A per-run folder; microseconds keep two runs in the same second apart."""
+    return f"{prefix.rstrip('/')}/run_timestamp={moment.strftime('%Y%m%dT%H%M%S%fZ')}/"
+
+
 @dataclass(frozen=True)
 class Domain:
     name: str
@@ -109,7 +114,7 @@ def run_data_quality(dataset: str, argv: Sequence[str] | None = None) -> dict[st
         data.unpersist()
 
     run_time = datetime.now(UTC)
-    report_path = f"{str(ctx.args['report_path']).rstrip('/')}/run_timestamp={run_time.strftime('%Y%m%dT%H%M%SZ')}/"
+    report_path = _timestamped(str(ctx.args["report_path"]), run_time)
     report = report_dataframe(ctx.spark, results, run_time)
     report.coalesce(1).write.mode("errorifexists").option("header", "true").csv(report_path)
 
@@ -126,10 +131,6 @@ def run_data_quality(dataset: str, argv: Sequence[str] | None = None) -> dict[st
 
 class RejectedChangesError(RuntimeError):
     """More invalid change rows than --max_rejected; nothing was merged."""
-
-
-def _timestamped(prefix: str, moment: datetime) -> str:
-    return f"{prefix.rstrip('/')}/run_timestamp={moment.strftime('%Y%m%dT%H%M%SZ')}/"
 
 
 def run_cdc_merge(argv: Sequence[str] | None = None) -> dict[str, Any]:
